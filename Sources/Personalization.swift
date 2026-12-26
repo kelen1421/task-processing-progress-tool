@@ -84,7 +84,7 @@ struct PersonalizationSettings: Codable, Equatable {
     var waiting: Color { foreground.opacity(0.5) }
     var floatingBackground: Color { background.color.opacity(backgroundOpacity) }
     func statusColor(_ project: ProjectRow) -> Color {
-        project.completed ? completion.color : project.running ? progress.color : project.waiting ? waiting : .orange
+        project.completed ? (project.completionPending ? completion.color : waiting) : project.running ? progress.color : project.waiting ? waiting : .orange
     }
     static func load(from preferences: UserDefaults) -> Self {
         guard let data = preferences.data(forKey: "personalization"),
@@ -165,7 +165,8 @@ struct TaskCardContent: View {
     let project: ProjectRow
     let settings: PersonalizationSettings
     var height: CGFloat = 84
-    var accent: Color { settings.statusColor(project) }
+    var notice:String? = nil
+    var accent: Color { notice == nil ? settings.statusColor(project) : .orange }
     var hasProgress: Bool { project.running || project.completed }
     var title: some View {
         HStack(alignment: .top, spacing: 3) {
@@ -177,7 +178,7 @@ struct TaskCardContent: View {
     var phase: some View {
         HStack(spacing: 4) {
             Circle().fill(accent).frame(width: 5, height: 5)
-            Text(project.phaseLabel).font(.system(size: 9)).foregroundColor(.secondary).lineLimit(1)
+            Text(notice ?? (project.completed && project.completionPending ? "结果待查看" : project.phaseLabel)).font(.system(size: 9)).foregroundColor(.secondary).lineLimit(1)
         }
     }
     var remainingText: String {

@@ -42,12 +42,12 @@ for line in sys.stdin:
     elif method == 'initialized': pass
     elif method == 'account/read': result(wire, {'account': {'type': 'apiKey'}, 'requiresOpenaiAuth': True})
     elif method == 'thread/read':
-        turns = history
+        turns = [] if params['threadId']=='empty-snapshot' else history
         if params['threadId'] == 'large-history':
             turns = [{'id': 'large-turn', 'status': 'completed', 'items': history[0]['items'] + [
                 {'id': 'large-tool', 'type': 'commandExecution', 'command': 'fixture', 'aggregatedOutput': 'x' * (16 * 1024 * 1024)}]}]
         if params['threadId'] == 'busy': turns = [{'id': 'busy-turn', 'status': 'inProgress', 'items': []}]
-        result(wire, {'thread': {'id': params['threadId'], 'name': '示例任务', 'cwd': str(root), 'turns': turns}})
+        result(wire, {'thread': {'id': ('other' if params['threadId']=='mismatched' else params['threadId']), 'name': '示例任务', 'cwd': str(root), 'turns': turns}})
     elif method in ('thread/resume', 'thread/start'):
         assert params['sandbox'] == 'workspace-write' and params['approvalPolicy'] == 'on-request'
         thread = params.get('threadId', 'created-fixture')

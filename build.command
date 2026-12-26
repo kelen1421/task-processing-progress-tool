@@ -1,35 +1,36 @@
 #!/bin/zsh
 set -euo pipefail
 cd "${0:A:h}"
-APP="$PWD/dist/ai工作台.app"
-mkdir -p "$APP/Contents/MacOS"
-# Use the active developer SDK. This machine also has an older compatible SDK.
-SDK_PATH="${TASK_PROGRESS_SDK:-$(xcrun --sdk macosx --show-sdk-path)}"
-if [[ -z "${TASK_PROGRESS_SDK:-}" && "$SDK_PATH" == *MacOSX27.0.sdk && -d /Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk ]]; then
-  SDK_PATH=/Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk
+version=$(<VERSION)
+identity="${TASK_PROGRESS_SIGNING_IDENTITY:--}"
+build=28
+fixture="${TASK_PROGRESS_FIXTURE_BUILD:-0}"
+if [[ "$fixture" == 1 ]]; then
+  APP="$PWD/dist-fixture/ai工作台测试.app"
+  bundle_id="org.taskprogress.fixture.v1102"
+else
+  APP="$PWD/dist/ai工作台.app"
+  bundle_id="local.codex.progress"
 fi
+SDK_PATH="${TASK_PROGRESS_SDK:-$(xcrun --sdk macosx --show-sdk-path)}"
 BUILD_TEMP="$(mktemp -d "${TMPDIR:-/tmp}/task-progress-build.XXXXXX")"
 trap 'rm -rf "$BUILD_TEMP"' EXIT
-mkdir -p "$BUILD_TEMP/sources"
-cp Sources/*.swift "$BUILD_TEMP/sources/"
-for TARGET_ARCH in arm64 x86_64; do
-  xcrun swiftc -sdk "$SDK_PATH" -target "$TARGET_ARCH-apple-macosx13.0" "$BUILD_TEMP/sources/"*.swift -o "$BUILD_TEMP/$TARGET_ARCH" -framework Cocoa -framework SwiftUI -framework ApplicationServices -lsqlite3 -module-cache-path "$BUILD_TEMP/modules-$TARGET_ARCH"
+mkdir -p "$APP/Contents/MacOS"
+typeset -a arches
+arches=(${=TASK_PROGRESS_ARCHS:-arm64 x86_64})
+for arch in $arches; do
+  [[ "$arch" == arm64 || "$arch" == x86_64 ]] || { print -u2 'Unsupported target'; exit 2; }
+  xcrun swiftc -O -sdk "$SDK_PATH" -target "$arch-apple-macosx13.0" Sources/*.swift -o "$BUILD_TEMP/$arch" -framework Cocoa -framework SwiftUI -framework ApplicationServices -lsqlite3
 done
-xcrun lipo -create "$BUILD_TEMP/arm64" "$BUILD_TEMP/x86_64" -output "$APP/Contents/MacOS/CodexProgress"
-cat > "$APP/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>CodexProgress</string>
-<key>CFBundleIdentifier</key><string>local.codex.progress</string>
-<key>CFBundleName</key><string>ai工作台</string>
-<key>CFBundleDisplayName</key><string>ai工作台</string>
-<key>CFBundleVersion</key><string>20</string>
-<key>CFBundleShortVersionString</key><string>1.9.6</string>
-<key>LSUIElement</key><true/>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
-<key>NSHighResolutionCapable</key><true/>
-</dict></plist>
-PLIST
-codesign --force --sign "${TASK_PROGRESS_SIGNING_IDENTITY:--}" "$APP"
-printf '已生成：%s\n' "$APP"
+if [[ ${#arches} == 2 ]]; then
+  xcrun lipo -create "$BUILD_TEMP/arm64" "$BUILD_TEMP/x86_64" -output "$APP/Contents/MacOS/CodexProgress"
+else
+  cp "$BUILD_TEMP/$arches[1]" "$APP/Contents/MacOS/CodexProgress"
+fi
+python3 - "$APP/Contents/Info.plist" "$bundle_id" "$version" "$build" <<'PYPLIST'
+import pathlib, plistlib,sys
+pathlib.Path(sys.argv[1]).write_bytes(plistlib.dumps(dict(CFBundleExecutable='CodexProgress',CFBundleIdentifier=sys.argv[2],CFBundleName='ai工作台',CFBundleDisplayName='ai工作台',CFBundleVersion=sys.argv[4],CFBundleShortVersionString=sys.argv[3],LSUIElement=True,LSMinimumSystemVersion='13.0',NSHighResolutionCapable=True)))
+PYPLIST
+codesign --force --sign "$identity" "$APP"
+codesign --verify --deep --strict "$APP"
+print "Built: $APP"

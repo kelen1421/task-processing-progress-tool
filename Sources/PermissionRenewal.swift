@@ -2,6 +2,7 @@ import Cocoa
 import ApplicationServices
 
 enum PermissionRenewalResult: Equatable { case unchanged, requested, resetFailed }
+enum PermissionUpgradePolicy { case preserve, renewOncePerBuild }
 
 struct AccessibilityPermissionRenewal {
     var reset: () -> Bool
@@ -13,7 +14,10 @@ struct AccessibilityPermissionRenewal {
         return .requested
     }
 
-    func configure(version: String, preferences: UserDefaults) -> PermissionRenewalResult {
+    func configure(version: String, preferences: UserDefaults, policy: PermissionUpgradePolicy = .preserve) -> PermissionRenewalResult {
+        // Ordinary updates must not revoke an otherwise valid OS grant.
+        // Targeted renewal remains available only as an explicit repair action.
+        guard policy == .renewOncePerBuild else { return .unchanged }
         guard PermissionVersionConfiguration.shouldConfigure(version: version, preferences: preferences) else { return .unchanged }
         return renew()
     }

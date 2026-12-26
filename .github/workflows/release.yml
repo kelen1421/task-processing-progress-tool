@@ -1,4 +1,4 @@
-name: Build, test and release
+name: Build and verify public artifacts
 
 on:
   push:
@@ -25,6 +25,8 @@ jobs:
           python3 tests/check.py
           python3 tests/check_chat.py
           python3 tests/check_install.py
+          "dist/ai工作台.app/Contents/MacOS/CodexProgress" --selfcheck-unified
+          "dist/ai工作台.app/Contents/MacOS/CodexProgress" --check-inbox
           zsh package.command --skip-build
           python3 tests/check_release.py
       - name: Save distributable packages
@@ -34,27 +36,3 @@ jobs:
           name: macos-universal
           path: release/
           if-no-files-found: error
-
-  publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-universal
-          path: release/
-      - name: Publish version when it has no release yet
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          version="$(cat VERSION)"
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo "Release v$version already exists; existing downloads are preserved."
-          else
-            gh release create "v$version" release/* --target "$GITHUB_SHA" --title "ai工作台 $version" --notes-file "docs/releases/$version.md" --latest
-          fi
